@@ -235,6 +235,12 @@ static void early_init(mparm_T *paramp)
   alist_init(&global_alist);    // Init the argument list to empty.
   global_alist.id = 0;
 
+  // Initialize `globaldir` to the startup CWD.
+  if (os_dirname(NameBuff, MAXPATHL) == OK) {
+    globaldir = xstrdup(NameBuff);
+  }
+  shorten_fnames(false);
+
   // Set the default values for the options.
   // First find out the home directory, needed to expand "~" in options.
   init_homedir();               // find real value of $HOME
@@ -599,6 +605,7 @@ int main(int argc, char **argv)
   }
 
   // Shorten any of the filenames, but only when absolute.
+  refresh_cwd(NameBuff);
   shorten_fnames(false);
 
   // Need to jump to the tag before executing the '-c command'.
@@ -713,10 +720,7 @@ void os_exit(int r)
   signal_reject_deadly();
 
   if (ui_client_channel_id) {
-    ui_client_stop();
-    if (r == 0) {
-      r = ui_client_exit_status;
-    }
+    r = ui_client_stop(r);
   } else {
     ui_flush();
   }
@@ -917,7 +921,7 @@ void preserve_exit(const char *errmsg)
 
   if (ui_client_channel_id) {
     // For TUI: exit alternate screen so that the error messages can be seen.
-    ui_client_stop();
+    ui_client_stop(0);
   }
   if (errmsg != NULL && errmsg[0] != NUL) {
     bool has_eol = '\n' == errmsg[strlen(errmsg) - 1];

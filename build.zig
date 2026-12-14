@@ -9,13 +9,13 @@ const lint = @import("src/lint.zig");
 
 const version = struct {
     const major = 0;
-    const minor = 13;
+    const minor = 14;
     const patch = 0;
     const prerelease = "-dev";
 
     const api_level = 15;
     const api_level_compat = 0;
-    const api_prerelease = true;
+    const api_prerelease = false;
 };
 
 pub const SystemIntegrationOptions = packed struct {
@@ -24,6 +24,7 @@ pub const SystemIntegrationOptions = packed struct {
     unibilium: bool,
     utf8proc: bool,
     uv: bool,
+    libghostty: bool,
 };
 
 // TODO(bfredl): this is for an upstream issue
@@ -103,8 +104,16 @@ pub fn build(b: *std.Build) !void {
         .unibilium = b.systemIntegrationOption("unibilium", .{}),
         .utf8proc = b.systemIntegrationOption("utf8proc", .{}),
         .uv = b.systemIntegrationOption("uv", .{}),
+        .libghostty = b.systemIntegrationOption("libghostty", .{}),
     };
     const ci_build = b.option(bool, "ci-build", "CI build") orelse false;
+
+    const ghostty = if (sys_opts.libghostty) null else b.lazyDependency("ghostty", .{
+        .target = target,
+        .optimize = optimize,
+        .@"emit-lib-vt" = true,
+        .@"emit-xcframework" = false,
+    });
 
     const ziglua = b.dependency("zlua", .{
         .target = target,
@@ -219,7 +228,6 @@ pub fn build(b: *std.Build) !void {
         "lua/",
         "viml/",
         "viml/parser/",
-        "vterm/",
     };
 
     // source names _relative_ src/nvim/, not including other src/ subdircs
@@ -347,8 +355,6 @@ pub fn build(b: *std.Build) !void {
         .HAVE_BUILTIN_ADD_OVERFLOW = true,
         .HAVE_WIMPLICIT_FALLTHROUGH_FLAG = true,
         .HAVE_BITSCANFORWARD64 = null,
-
-        .VTERM_TEST_FILE = "test/vterm_test_output", // TODO(bfredl): revisit when porting libvterm tests
     });
 
     _ = gen_config.addCopyFile(sysconfig_step.getOutputFile(), "auto/config.h"); // run_preprocessor() workaround
@@ -452,6 +458,11 @@ pub fn build(b: *std.Build) !void {
     if (iconv) |dep| {
         try unittest_include_path.append(b.allocator, dep.artifact("iconv").getEmittedIncludeTree());
     }
+    if (sys_opts.libghostty) {
+        try appendSystemIncludePath(b, &unittest_include_path, "libghostty-vt");
+    } else if (ghostty) |dep| {
+        try unittest_include_path.append(b.allocator, dep.artifact("ghostty-vt-static").getEmittedIncludeTree());
+    }
 
     const gen_headers, const funcs_data = try gen.nvim_gen_sources(
         b,
@@ -534,6 +545,12 @@ pub fn build(b: *std.Build) !void {
     if (is_windows) {
         nvim_mod.linkSystemLibrary("netapi32", .{});
     }
+    if (sys_opts.libghostty) {
+        nvim_mod.linkSystemLibrary("libghostty-vt", .{});
+    } else if (ghostty) |dep| {
+        nvim_mod.linkLibrary(dep.artifact("ghostty-vt-static"));
+        nvim_mod.addIncludePath(dep.artifact("ghostty-vt-static").getEmittedIncludeTree());
+    }
     nvim_mod.addIncludePath(b.path("src"));
     nvim_mod.addIncludePath(gen_config.getDirectory());
     nvim_mod.addIncludePath(gen_headers.getDirectory());
@@ -564,6 +581,7 @@ pub fn build(b: *std.Build) !void {
         "-std=gnu99",
         "-DZIG_BUILD",
         "-D_GNU_SOURCE",
+        "-DGHOSTTY_STATIC",
         if (support_unittests) "-DUNIT_TESTING" else "",
         if (use_luajit) "" else "-DNVIM_VENDOR_BIT",
         if (is_windows) "-DMSWIN" else "",
@@ -615,6 +633,7 @@ pub fn build(b: *std.Build) !void {
         if (utf8proc) |dep| emcc.addFileArg(dep.artifact("utf8proc").getEmittedBin());
         if (unibilium) |dep| emcc.addFileArg(dep.artifact("unibilium").getEmittedBin());
         if (treesitter) |dep| emcc.addFileArg(dep.artifact("tree-sitter").getEmittedBin());
+        if (ghostty) |dep| emcc.addFileArg(dep.artifact("ghostty-vt-static").getEmittedBin());
         emcc.addArg("-Wl,--no-whole-archive");
 
         const merged_subdir = "wasm-runtime-merged";
@@ -930,7 +949,6 @@ pub fn test_config(b: *std.Build) ![]u8 {
         \\M.translations_enabled = "$ENABLE_TRANSLATIONS" == "ON"
         \\M.is_asan = "$ENABLE_ASAN_UBSAN" == "ON"
         \\M.is_zig_build = true
-        \\M.vterm_test_file = "test/vterm_test_output"
         \\M.test_build_dir = _G.nvim_build_dir -- command line arg
         \\M.test_source_path = "{[src_path]s}"
         \\M.test_lua_prg = ""

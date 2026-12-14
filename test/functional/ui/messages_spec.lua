@@ -572,7 +572,7 @@ describe('ui/ext_messages', function()
       },
     })
 
-    -- No empty message event for empty option value
+    -- No empty message event for empty option value, no "history" from previous empty message
     feed(':set foldclose<CR>')
     screen:expect({
       grid = [[
@@ -580,7 +580,18 @@ describe('ui/ext_messages', function()
         ^line                     |
         {1:~                        }|*3
       ]],
-      messages = { { content = { { '  foldclose=' } }, history = true, kind = 'list_cmd' } },
+      messages = { { content = { { '  foldclose=' } }, kind = 'list_cmd' } },
+    })
+
+    -- No empty message event for an empty chunk of a non-empty message
+    feed(':lua vim.api.nvim_echo({ { "foo\\n" }, { "" } }, false, {})<CR>')
+    screen:expect({
+      grid = [[
+        line 1                   |
+        ^line                     |
+        {1:~                        }|*3
+      ]],
+      messages = { { content = { { 'foo\n' } }, kind = 'echo' } },
     })
 
     -- Indent message
@@ -3111,7 +3122,7 @@ describe('pager', function()
       {4:-- More --}^                         |
     ]])
 
-    -- responds to resize, but text is not reflown
+    -- responds to resize, but text is not reflowed
     screen:try_resize(45, 5)
     screen:expect([[
       {2:adipisicing elit, sed do eiusmod te}          |
@@ -3122,7 +3133,7 @@ describe('pager', function()
     ]])
 
     -- can create empty space, as the command hasn't output the text below yet.
-    -- text is not reflown; existing lines get cut
+    -- text is not reflowed; existing lines get cut
     screen:try_resize(30, 12)
     screen:expect([[
       :lua error(_G.x)              |

@@ -673,7 +673,7 @@ function vim.api.nvim_buf_line_count(buf) end
 ---   false, the extmark is deleted instead.
 --- - line_hl_group: Highlight group used for the whole line.
 --- - number_hl_group: Highlight group used for the number column.
---- - priority: Priority of the highlight group, sign attribute or virtual text. For
+--- - priority: Priority of the highlight group(s), sign attribute or virtual text. For
 ---   virtual text, the highest-priority item is drawn last. For example treesitter
 ---   highlighting uses a value of 100.
 --- - right_gravity: (boolean, default: true) Indicates which direction the extmark
@@ -1503,9 +1503,10 @@ function vim.api.nvim_get_keymap(mode) end
 --- not set.
 function vim.api.nvim_get_mark(name, opts) end
 
---- Gets the current mode. `mode()`
---- "blocking" is true if Nvim is waiting for input.
+--- Gets the current `mode()`. "blocking" is true if Nvim is waiting for input.
 ---
+---
+--- @see `:help state()`
 --- @return vim.api.keyset.get_mode # Dict { "mode": String, "blocking": Boolean }
 function vim.api.nvim_get_mode() end
 
