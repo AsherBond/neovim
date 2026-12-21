@@ -9,7 +9,7 @@ Builtin plugin: zip                                                      *zip*
 
 Nvim opens a read-only listing when |:edit| is used with a zip archive. The
 listing is a |dir| buffer with 'filetype' set to "zip"; entries open as
-read-only `zip://{archive}/{path}` buffers. Requires the `unzip`
+read-only `zipfile://{archive}::{path}` buffers. Requires the `unzip`
 executable.
 
 Recognized extensions include zip, jar, apk, epub, Office and OpenDocument
@@ -21,6 +21,20 @@ Reading an entry from an encrypted archive prompts for its password.
 To disable the built-in zip browser, set this before startup: >lua
 
     vim.g.loaded_nvim_zip_plugin = 1
+
+CUSTOM EXTENSIONS                                     *zip-extensions*
+
+To browse local zip archives with custom extensions, add a |BufReadCmd|
+autocommand to your config: >lua
+
+    vim.api.nvim_create_autocmd('BufReadCmd', {
+      group = vim.api.nvim_create_augroup('my.zip', { clear = true }),
+      pattern = { '*.myzip', '*.anotherzip' },
+      callback = function(args)
+        require('nvim.zip').browse(args.buf, args.match)
+      end,
+    })
+<
 
 MAPPINGS                                                       *zip-mappings*
 

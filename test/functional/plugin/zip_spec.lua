@@ -137,6 +137,51 @@ describe('nvim.zip', function()
   end)
 
   describe('browsing', function()
+    it('browses custom extensions configured with BufReadCmd', function()
+      local first = stage(fixtures, 'browser.zip', 'browser.myzip')
+      local second = stage(fixtures, 'browser.zip', 'browser.anotherzip')
+      n.clear({
+        args = {
+          '--clean',
+          '--cmd',
+          [[lua vim.api.nvim_create_autocmd('BufReadCmd', {
+            pattern = { '*.myzip', '*.anotherzip' },
+            callback = function(args)
+              require('nvim.zip').browse(args.buf, args.match)
+            end,
+          })]],
+          first,
+        },
+      })
+
+      eq('folder/', lines()[1])
+      edit(second)
+      eq('folder/', lines()[1])
+      eq('zip', api.nvim_get_option_value('filetype', { buf = 0 }))
+      api.nvim_win_set_cursor(0, { line_of('crlf.txt'), 0 })
+      feed('<CR>')
+      poke_eventloop()
+      eq({ 'one', 'two' }, lines())
+    end)
+
+    it('ignores entry URIs passed to browse by a custom autocmd', function()
+      local archive = stage(fixtures, 'browser.zip')
+      clear_zip()
+      exec_lua(function()
+        vim.api.nvim_create_autocmd('BufReadCmd', {
+          pattern = '*.txt',
+          callback = function(args)
+            require('nvim.zip').browse(args.buf, args.match)
+          end,
+        })
+      end)
+
+      edit(('zipfile://%s::crlf.txt'):format(archive))
+
+      eq({ 'one', 'two' }, lines())
+      eq('', exec_capture('messages'))
+    end)
+
     it('opens zip-compatible file types', function()
       browse('browser.jar')
 
@@ -195,7 +240,7 @@ describe('nvim.zip', function()
     it('opens entries at quickfix locations', function()
       local archive = stage(fixtures, 'browser.zip')
       clear_zip()
-      local uri = ('zip://%s/crlf.txt'):format(archive)
+      local uri = ('zipfile://%s::crlf.txt'):format(archive)
       fn.setqflist({}, 'r', { items = { { filename = uri, lnum = 2, col = 1 } } })
 
       api.nvim_cmd({ cmd = 'cfirst' }, {})
@@ -213,18 +258,19 @@ describe('nvim.zip', function()
 
       eq({ 'nested payload' }, lines())
       eq(false, exec_lua('return vim.b.nvim_dir ~= nil'))
+      eq('', exec_capture('messages'))
     end)
 
     it('preserves normal file reading details for entries', function()
       local archive = stage(fixtures, 'browser.zip')
       clear_zip()
 
-      edit(('zip://%s/crlf.txt'):format(archive))
+      edit(('zipfile://%s::crlf.txt'):format(archive))
       eq({ 'one', 'two' }, lines())
       eq('dos', api.nvim_get_option_value('fileformat', { buf = 0 }))
       eq(true, api.nvim_get_option_value('endofline', { buf = 0 }))
 
-      edit(('zip://%s/noeol.txt'):format(archive))
+      edit(('zipfile://%s::noeol.txt'):format(archive))
       eq({ 'no final newline' }, lines())
       eq(false, api.nvim_get_option_value('endofline', { buf = 0 }))
     end)
@@ -289,12 +335,8 @@ describe('nvim.zip', function()
     it('integrates Java sources with zip.lua and zipPlugin.vim', function()
       local archive = stage(fixtures, 'browser.zip', 'source.jar')
 
-      for _, legacy in ipairs({ false, true }) do
-        if legacy then
-          n.clear({ args = { '--clean', '--cmd', 'packadd old-zip' } })
-        else
-          clear_zip()
-        end
+      for _, args in ipairs({ { '--clean' }, { '--clean', '--cmd', 'packadd old-zip' } }) do
+        n.clear({ args = args })
         exec_lua('vim.g.ftplugin_java_source_path = ...', archive)
         api.nvim_buf_set_name(0, vim.fs.joinpath(root, 'Test.java'))
         api.nvim_buf_set_lines(0, 0, -1, false, { 'folder.root' })
@@ -304,9 +346,7 @@ describe('nvim.zip', function()
         feed('gf')
         poke_eventloop()
 
-        local uri = legacy and ('zipfile://%s::folder/root.java'):format(archive)
-          or ('zip://%s/folder/root.java'):format(archive)
-        eq(uri, api.nvim_buf_get_name(0))
+        eq(('zipfile://%s::folder/root.java'):format(archive), api.nvim_buf_get_name(0))
         eq({ 'class root {}' }, lines())
         eq('java', api.nvim_get_option_value('filetype', { buf = 0 }))
       end
@@ -329,7 +369,7 @@ describe('nvim.zip', function()
         { [[zipglob/a\\.txt]], [[a test file with a double \]] },
       }
       for _, case in ipairs(cases) do
-        edit(('zip://%s/%s'):format(archive, case[1]))
+        edit(('zipfile://%s::%s'):format(archive, case[1]))
         eq({ case[2] }, lines())
       end
     end)
@@ -354,7 +394,7 @@ describe('nvim.zip', function()
       edit(archive)
       eq({ '-d/', 'pwned' }, lines())
 
-      edit(('zip://%s/-d/tmp'):format(archive))
+      edit(('zipfile://%s::-d/tmp'):format(archive))
       eq({ '' }, lines())
     end)
 
@@ -373,7 +413,7 @@ describe('nvim.zip', function()
       poke_eventloop()
       eq({ 'nested payload' }, lines())
 
-      local uri = ('zip://%s/crlf.txt'):format(archive)
+      local uri = ('zipfile://%s::crlf.txt'):format(archive)
       edit(uri)
       eq(uri, api.nvim_buf_get_name(0))
       eq({ 'one', 'two' }, lines())
@@ -416,11 +456,11 @@ describe('nvim.zip', function()
       api.nvim_win_set_cursor(0, { line_of('star*.txt'), 0 })
       feed('<CR>')
       poke_eventloop()
-      eq(('zip://%s/names/star*.txt'):format(archive), api.nvim_buf_get_name(0))
+      eq(('zipfile://%s::names/star*.txt'):format(archive), api.nvim_buf_get_name(0))
       eq({ 'content of star*.txt' }, lines())
 
       for _, name in ipairs(names) do
-        edit(('zip://%s/names/%s'):format(archive, name))
+        edit(('zipfile://%s::names/%s'):format(archive, name))
         eq({ 'content of ' .. name }, lines())
       end
     end)
@@ -437,7 +477,7 @@ describe('nvim.zip', function()
     exec_lua(function(uri)
       vim.api.nvim_input('hunter2<CR>')
       vim.api.nvim_cmd({ cmd = 'edit', args = { uri }, magic = { file = false, bar = false } }, {})
-    end, ('zip://%s/secret.txt'):format(archive))
+    end, ('zipfile://%s::secret.txt'):format(archive))
     poke_eventloop()
 
     eq({ 'secret content' }, lines())
@@ -458,7 +498,7 @@ describe('nvim.zip', function()
         return messages():find('zip: ', 1, true) ~= nil
       end)
       return messages()
-    end, ('zip://%s/secret.txt'):format(archive))
+    end, ('zipfile://%s::secret.txt'):format(archive))
 
     t.matches('incorrect password', reported)
   end)

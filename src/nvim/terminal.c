@@ -45,6 +45,7 @@
 #include "nvim/cursor_shape.h"
 #include "nvim/drawline.h"
 #include "nvim/drawscreen.h"
+#include "nvim/errors.h"
 #include "nvim/eval.h"
 #include "nvim/eval/typval.h"
 #include "nvim/eval/typval_defs.h"
@@ -381,6 +382,9 @@ void terminal_teardown(void)
 
 static void assert_ok(GhosttyResult res)
 {
+  if (res == GHOSTTY_OUT_OF_MEMORY) {
+    preserve_exit(e_outofmem);  // Like xmalloc().
+  }
   assert(res == GHOSTTY_SUCCESS);
 }
 
@@ -1929,9 +1933,8 @@ static int cursor_virtcol(Terminal *term)
     int next_col = col + cell_width;
     int display_width = cell_display_width(cells);
 
-    if (next_col > term->cursor.col) {
-      vcol += MIN(display_width, term->cursor.col - col);
-      break;
+    if (next_col > term->cursor.col) {  // Cursor is inside a wide cell.
+      return vcol + MIN(display_width, term->cursor.col - col);
     }
 
     vcol += display_width;

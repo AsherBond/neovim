@@ -110,10 +110,19 @@ pub fn build(b: *std.Build) !void {
 
     const ghostty = if (sys_opts.libghostty) null else b.lazyDependency("ghostty", .{
         .target = target,
-        .optimize = optimize,
+        // Debug libghostty makes :terminal output ~100x slower.
+        .optimize = if (optimize == .debug) .safe else optimize,
         .@"emit-lib-vt" = true,
         .@"emit-xcframework" = false,
     });
+    // libghostty links libc only with `-Dsimd`, which doesn't build for WASM. Without libc, its
+    // default allocator grows the WASM memory itself, which fails: Emscripten owns it.
+    // TODO(justinmk): enable this (if still needed) after: https://github.com/ghostty-org/ghostty/discussions/15613
+    // if (ghostty != null and emscripten_libc_path != null) {
+    //     const vt = ghostty.?.artifact("ghostty-vt-static");
+    //     vt.root_module.link_libc = true;
+    //     vt.setLibCFile(emscripten_libc_path.?);
+    // }
 
     const ziglua = b.dependency("zlua", .{
         .target = target,
@@ -338,7 +347,6 @@ pub fn build(b: *std.Build) !void {
         .HAVE_STRPTIME = modern_unix,
         .HAVE_XATTR = is_linux,
         .HAVE_SYS_SDT_H = false,
-        .HAVE_SYS_UTSNAME_H = modern_unix or is_wasm,
         .HAVE_SYS_WAIT_H = false, // unused
         .HAVE_TERMIOS_H = modern_unix,
         .HAVE_WORKING_LIBINTL = t.isGnuLibC(),

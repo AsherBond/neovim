@@ -86,7 +86,7 @@ end
 
 api.nvim_create_autocmd('BufReadCmd', {
   group = group,
-  pattern = 'zip://*',
+  pattern = 'zipfile://*',
   desc = 'Read zip archive entry',
   callback = function(ev)
     if legacy_loaded() then
@@ -103,9 +103,6 @@ api.nvim_create_autocmd('BufReadCmd', {
   callback = function(ev)
     if legacy_loaded() then
       return true
-    end
-    if vim._core.path_is_url(ev.match) then
-      return
     end
     require('nvim.zip').browse(ev.buf, ev.match)
   end,
