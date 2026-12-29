@@ -2693,10 +2693,10 @@ static int eval7(char **arg, typval_T *rettv, evalarg_T *const evalarg, bool wan
   }
   const char *end_leader = *arg;
 
-  // Limit recursion to 1000 levels.  At least at 10000 we run out of stack
-  // and crash.  With MSVC the stack is smaller.
+  // Limit recursion to 1000 levels.  At least at 10000 we run out of stack and crash.
+  // On MS-Windows the stack is smaller (1 Mbyte with MSVC, 2 Mbyte with MinGW).
   if (recurse ==
-#ifdef _MSC_VER
+#ifdef MSWIN
       300
 #else
       1000
@@ -4982,6 +4982,10 @@ bool callback_call(Callback *const callback, const int argcount_in, typval_T *co
                    typval_T *const rettv)
   FUNC_ATTR_NONNULL_ALL
 {
+  // Initialize rettv so that it is safe for caller to invoke tv_clear(rettv)
+  // even when callback_call() returns false.
+  rettv->v_type = VAR_UNKNOWN;
+
   if (callback_depth > p_mfd) {
     emsg(_(e_command_too_recursive));
     return false;

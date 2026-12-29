@@ -1113,6 +1113,7 @@ void f_list2str(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
 
   rettv->v_type = VAR_STRING;
   rettv->vval.v_string = NULL;
+
   if (argvars[0].v_type != VAR_LIST) {
     emsg(_(e_invarg));
     return;
@@ -3293,7 +3294,7 @@ void f_list2blob(typval_T *argvars, typval_T *rettv, EvalFuncData fptr)
     varnumber_T n = tv_get_number_chk(TV_LIST_ITEM_TV(li), &error);
     if (error || n < 0 || n > 255) {
       if (!error) {
-        semsg(_(e_invalid_value_for_blob_nr), (int)n);
+        semsg(_(e_invalid_value_for_blob_nr), n);
       }
       ga_clear(&blob->bv_ga);
       return;
